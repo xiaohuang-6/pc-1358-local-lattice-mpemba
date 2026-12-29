@@ -1,0 +1,131 @@
+{
+  "calibration_sensitivities_uncoupled_pc080": {
+    "d2p0_dT2_at_Tw": 0.14341899782599188,
+    "delta_u_nominal": 1.0340042245288406,
+    "diff_sens_ln_Tb": 3.2095766703947173,
+    "dp0_dT_at_Tw": -1.527025971135441e-82,
+    "max_dTH_frac_10pct": 0.09708417345849489,
+    "max_matched_dTb_frac_10pct": 0.03221621823421584,
+    "max_unmatched_dTb_frac_10pct": 0.008343275114823696,
+    "sens_ln_TH": 1.065059512476454,
+    "sens_ln_Tb_H": 9.183688687614401,
+    "sens_ln_Tb_W": 12.393265358009117,
+    "sens_quad_TW": 1.9329119653494597
+  },
+  "experimental_claim_scope": "Design and feasibility analysis only. No new laboratory physical experiment was performed; the experimental observation of classical Mpemba ordering of finite instability onset across a second-order phase transition remains open.",
+  "hoeffding_M_per_arm_B2_eps1e3": 52,
+  "platform_estimates": [
+    {
+      "estimated_time_per_replicate_at_g025": "~1e-7 s (10^6 updates/s per spin-equivalent)",
+      "illustrative_gamma_tau_q": "< 1e-3 (digital instant quench)",
+      "kind": "hardware_emulator_not_thermal_material",
+      "name": "Programmable CMOS p-bit array (ref: arXiv:2606.25313)",
+      "spin_flip_time_s": 1e-09,
+      "status": "feasible_for_exact_hardware_emulation; no Mpemba onset run reported in arXiv:2606.25313",
+      "typical_N": "up to 10^6 (L=64 uses 4,096)"
+    },
+    {
+      "estimated_time_per_replicate_at_g025": "~10 s (full microscopy S(0,t) and U4(t) observable)",
+      "illustrative_gamma_tau_q": "1e-3 - 1e-2 (electronic/laser bath switch < 10 ms vs 1/gamma ~ 2 s)",
+      "kind": "classical_soft_matter_proposal",
+      "name": "Optically trapped 2D colloidal array with switchable conformational/binding gate",
+      "spin_flip_time_s": 0.1,
+      "status": "not_yet_performed; Kumar-Bechhoefer 2020 demonstrated 1D double-well colloid without phase transition",
+      "typical_N": "10^2 - 10^3 (L=16-32)"
+    },
+    {
+      "estimated_time_per_replicate_at_g025": "~1e-9 - 1e-6 s (pump-probe XRD/MOKE/susceptibility)",
+      "illustrative_gamma_tau_q": "requires ps-ns optical/laser T-jump if 1/gamma ~ ns-us; slow DSC (tau_q ~ 1 s) FAILS Theorem 4",
+      "kind": "condensed_matter_candidate",
+      "name": "Fe(II) spin-crossover molecular magnet with Ising exchange",
+      "spin_flip_time_s": 1e-12,
+      "status": "not_yet_performed; illustrates exact role of Theorem 4 quench-lag threshold",
+      "typical_N": "> 10^15 (macroscopic crystal)"
+    },
+    {
+      "estimated_time_per_replicate_at_g025": "ms - s",
+      "illustrative_gamma_tau_q": "unitary/Floquet quench",
+      "kind": "quantum_mpemba_distinct_observable",
+      "name": "Nuclear spin / trapped-ion / Rydberg platforms (refs: arXiv:2509.13451, PRL 133 010402, Nat Commun 16 301)",
+      "spin_flip_time_s": 1e-05,
+      "status": "quantum late-time symmetry restoration observed; classical 2nd-order instability onset NOT observed",
+      "typical_N": "1 - 10^4 spins"
+    }
+  ],
+  "quantiles_80dps": {
+    "alpha_5sigma_one_sided": 2.866515718791939e-07,
+    "n_factor_5s_99": {
+      "arb_radius": 4.875766564e-81,
+      "str_80dps_prefix": "53.675373171462752101",
+      "value": 53.67537317146275
+    },
+    "n_factor_5s_999": {
+      "arb_radius": 4.085101711e-81,
+      "str_80dps_prefix": "65.451858767761378706",
+      "value": 65.45185876776138
+    },
+    "z_5sigma": {
+      "arb_radius": 4.447489767e-82,
+      "str_80dps_prefix": "5.0000000000000000000",
+      "value": 5.0
+    },
+    "z_99": {
+      "arb_radius": 2.923812721e-82,
+      "str_80dps_prefix": "2.3263478740408411009",
+      "value": 2.326347874040841
+    },
+    "z_999": {
+      "arb_radius": 4.900474835e-82,
+      "str_80dps_prefix": "3.0902323061678135415",
+      "value": 3.0902323061678136
+    }
+  },
+  "sample_size_table_uncoupled": [
+    {
+      "L": 16,
+      "M_per_arm_5s_99pow_with_readout": 43,
+      "N": 256,
+      "p_fail_single_ideal": 0.1049619976767309,
+      "p_fail_single_with_readout_005": 0.10579756112549592,
+      "std_u_ideal": 0.5831602278968577,
+      "std_u_with_readout_005": 0.5852997961734782
+    },
+    {
+      "L": 24,
+      "M_per_arm_5s_99pow_with_readout": 20,
+      "N": 576,
+      "p_fail_single_ideal": 0.030008977236946628,
+      "p_fail_single_with_readout_005": 0.031069785006271108,
+      "std_u_ideal": 0.38877348526457184,
+      "std_u_with_readout_005": 0.39197553857959333
+    },
+    {
+      "L": 32,
+      "M_per_arm_5s_99pow_with_readout": 11,
+      "N": 1024,
+      "p_fail_single_ideal": 0.0060785876501214,
+      "p_fail_single_with_readout_005": 0.006727846634612334,
+      "std_u_ideal": 0.29158011394842887,
+      "std_u_with_readout_005": 0.2958360404855682
+    },
+    {
+      "L": 48,
+      "M_per_arm_5s_99pow_with_readout": 5,
+      "N": 2304,
+      "p_fail_single_ideal": 8.450837500232886e-05,
+      "p_fail_single_with_readout_005": 0.0001348714257065077,
+      "std_u_ideal": 0.19438674263228592,
+      "std_u_with_readout_005": 0.2007142389348363
+    },
+    {
+      "L": 64,
+      "M_per_arm_5s_99pow_with_readout": 3,
+      "N": 4096,
+      "p_fail_single_ideal": 2.6503243517430157e-07,
+      "p_fail_single_with_readout_005": 1.0484017374782406e-06,
+      "std_u_ideal": 0.14579005697421443,
+      "std_u_with_readout_005": 0.154125730209283
+    }
+  ],
+  "theorem": "T5_matched_experiment_power_and_platform_feasibility"
+}

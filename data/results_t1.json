@@ -1,0 +1,106 @@
+{
+  "hr22_benchmark_h05_Tb02": {
+    "T_N_h05": {
+      "arb_radius": 2.367876497e-83,
+      "str_80dps_prefix": "0.93464613674458710153",
+      "value": 0.9346461367445871
+    },
+    "T_N_identity_residual": 5.271098971615262e-81,
+    "m_at_TN": {
+      "arb_radius": 4.323948387e-83,
+      "str_80dps_prefix": "0.25564401666264927170",
+      "value": 0.2556440166626493
+    },
+    "m_at_TN_residual": 1.0542197943230523e-81,
+    "m_eq_Tb02": {
+      "arb_radius": 1.647218432e-83,
+      "str_80dps_prefix": "0.41231948111388288604",
+      "value": 0.4123194811138829
+    },
+    "m_st": {
+      "arb_radius": 1.883227945e-81,
+      "str_80dps_prefix": "0.21127290496423793150",
+      "value": 0.21127290496423792
+    },
+    "m_st_Tb05_caption_check": 0.05931320649022849,
+    "ratio_to_hr22_fig6_approx_02514": 2.0000691618860933,
+    "t_c_T14": {
+      "arb_radius": 2.702467742e-84,
+      "str_80dps_prefix": "0.013663329332776643496",
+      "value": 0.013663329332776643
+    },
+    "t_c_T16": {
+      "arb_radius": 1.80164516e-84,
+      "str_80dps_prefix": "0.058119461741275505199",
+      "value": 0.058119461741275504
+    },
+    "t_c_T1_instantaneous": 0.0,
+    "t_c_T2": {
+      "arb_radius": 4.78722857e-83,
+      "str_80dps_prefix": "0.12585746657692428662",
+      "value": 0.1258574665769243
+    },
+    "t_c_inf": {
+      "arb_radius": 1.235413825e-83,
+      "str_80dps_prefix": "0.50281738729816388668",
+      "value": 0.5028173872981638
+    },
+    "t_c_inf_over_2": 0.2514086936490819
+  },
+  "laplace_reentrant_bound": {
+    "T_at_h_max": {
+      "arb_radius": 4.581326267e-83,
+      "str_80dps_prefix": "0.30518346194620338642",
+      "value": 0.3051834619462034
+    },
+    "h_105_T_re_hi": 0.6333590362323649,
+    "h_105_T_re_lo": 0.024538637904458056,
+    "h_max": {
+      "arb_radius": 2.820861569e-82,
+      "str_80dps_prefix": "1.1996786402577338339",
+      "value": 1.1996786402577337
+    },
+    "identity_h_max_eq_u_star_residual": 0.0,
+    "lower_reentrant_instantaneous_checks": [
+      {
+        "Tb": 0.0549796578208534,
+        "instantaneous": true,
+        "m_eq_09_Tlo": 0.9907200721862774,
+        "mst_lo": 0.9329204936793575
+      },
+      {
+        "Tb": 0.17674373748643477,
+        "instantaneous": true,
+        "m_eq_09_Tlo": 0.9907200721862774,
+        "mst_lo": 0.7827221061134677
+      },
+      {
+        "Tb": 0.3289488370684115,
+        "instantaneous": true,
+        "m_eq_09_Tlo": 0.9907200721862774,
+        "mst_lo": 0.6702908062482142
+      },
+      {
+        "Tb": 0.4811539366503882,
+        "instantaneous": true,
+        "m_eq_09_Tlo": 0.9907200721862774,
+        "mst_lo": 0.6129734870650724
+      },
+      {
+        "Tb": 0.6029180163159695,
+        "instantaneous": true,
+        "m_eq_09_Tlo": 0.9907200721862774,
+        "mst_lo": 0.602842455994168
+      }
+    ]
+  },
+  "monotonicity_grid_points_checked": 13,
+  "symbolic_checks": {
+    "dmdot_dm0_upper_bound": -0.5,
+    "dmeq_dT_formula": "-(h - m)/(T*(T*cosh((h - m)/T)**2 + 1))",
+    "dmeq_dT_strictly_negative_all_T_gt_0": true,
+    "dsdot_ds0": "-1/2 + 1/(2*Tb*cosh((h - m)/Tb)**2)",
+    "s0_invariant": true
+  },
+  "theorem": "T1_HR22_mean_field_AF_Ising_no_go"
+}

@@ -1,0 +1,221 @@
+{
+  "checked_by_calculation": [
+    {
+      "claim": "m_st(h=0.5, Tb=0.2) approx 0.211",
+      "flagged": false,
+      "id": "AUD-01",
+      "mode": "checked_by_calculation",
+      "note": "",
+      "recomputed": 0.21127290496423792,
+      "rel_err": 0.0012933884561039336,
+      "reported": 0.211,
+      "source": "arXiv:2204.03995v1 (Sec. A4, p. 10)",
+      "tol_rel": 0.005
+    },
+    {
+      "claim": "t_c(T=inf -> m_st) integral vs Fig. 6 plotted mean ~0.252 MCS",
+      "flagged": true,
+      "id": "AUD-02",
+      "mode": "checked_by_calculation",
+      "note": "Factor-of-2 Glauber rate convention: Eqs. (A6)-(A7) carry prefactor 1/2 (giving 0.5028), while Fig. 6 plots ~0.252 (exact match to 0.5028/2 = 0.2514).",
+      "recomputed": 0.5028173872981638,
+      "rel_err": 0.9953070924530311,
+      "reported": 0.252,
+      "source": "arXiv:2204.03995v1 (Eqs. A6-A7 vs Fig. 6, p. 10-11)",
+      "tol_rel": 0.05
+    },
+    {
+      "claim": "Fig. 5(b) caption states Tb=0.5 while green vertical line sits at m=0.211 (Tb=0.2)",
+      "flagged": true,
+      "id": "AUD-03",
+      "mode": "checked_by_calculation",
+      "note": "Printed caption typo in Fig. 5(b): Tb=0.5 places the green boundary at m_st=0.0593, whereas the rendered line sits at m=0.211 (Tb=0.2).",
+      "recomputed": 0.05931320649022849,
+      "rel_err": 0.718894755970481,
+      "reported": 0.211,
+      "source": "arXiv:2204.03995v1 (Fig. 5(b) caption vs Fig. 5(b) green line at m~0.211)",
+      "tol_rel": 0.05
+    },
+    {
+      "claim": "2D square-lattice Ising Tc/J ~ 2.27",
+      "flagged": false,
+      "id": "AUD-04",
+      "mode": "checked_by_calculation",
+      "note": "",
+      "recomputed": 2.269185314213022,
+      "rel_err": 6.2634910734465236e-09,
+      "reported": 2.2691853,
+      "source": "Onsager 1944 / arXiv:2605.13564 Sec. II",
+      "tol_rel": 1e-06
+    },
+    {
+      "claim": "2D square site percolation p_c ~ 0.592746",
+      "flagged": false,
+      "id": "AUD-05",
+      "mode": "checked_by_calculation",
+      "note": "",
+      "recomputed": 0.5927460507921,
+      "rel_err": 8.568948583438273e-08,
+      "reported": 0.592746,
+      "source": "Newman & Ziff 2000 (cond-mat/0005264)",
+      "tol_rel": 1e-05
+    },
+    {
+      "claim": "U4* (PBC square lattice) ~ 0.61069",
+      "flagged": false,
+      "id": "AUD-06",
+      "mode": "checked_by_calculation",
+      "note": "",
+      "recomputed": 0.6106901,
+      "rel_err": 1.637492018182494e-07,
+      "reported": 0.61069,
+      "source": "Kamieniarz & Blote 1993",
+      "tol_rel": 0.0001
+    },
+    {
+      "claim": "q = p_b = 257/289",
+      "flagged": false,
+      "id": "AUD-07",
+      "mode": "checked_by_calculation",
+      "note": "",
+      "recomputed": 0.889273356401384,
+      "rel_err": 0.0,
+      "reported": 0.889273356401384,
+      "source": "PCR-3825 (#3825) proof.md Sec. 2",
+      "tol_rel": 1e-12
+    },
+    {
+      "claim": "p_H = 17/25 at w_H = 4",
+      "flagged": false,
+      "id": "AUD-08",
+      "mode": "checked_by_calculation",
+      "note": "",
+      "recomputed": 0.68,
+      "rel_err": 0.0,
+      "reported": 0.68,
+      "source": "PCR-3825 (#3825) proof.md Table",
+      "tol_rel": 1e-12
+    },
+    {
+      "claim": "p_C = 241/361 at w_C = 4/15",
+      "flagged": false,
+      "id": "AUD-09",
+      "mode": "checked_by_calculation",
+      "note": "",
+      "recomputed": 0.6675900277008311,
+      "rel_err": 1.6630311696667283e-16,
+      "reported": 0.667590027700831,
+      "source": "PCR-3825 (#3825) proof.md Table",
+      "tol_rel": 1e-12
+    },
+    {
+      "claim": "BP critical temperature 2/ln(2) vs exact 2D Ising Tc",
+      "flagged": true,
+      "id": "AUD-10",
+      "mode": "checked_by_calculation",
+      "note": "Flags expected mean-field/pair-approx overestimate: z=4 BP gives Tc=2.8854 (+27.2% above Onsager 2.2692), proving why full 2D lattice MC (Theorem 3) is indispensable.",
+      "recomputed": 2.8853900817779268,
+      "rel_err": 0.2715533031636119,
+      "reported": 2.269185314213022,
+      "source": "Bethe-Peierls (z=4) vs Onsager exact 2D Ising",
+      "tol_rel": 0.05
+    }
+  ],
+  "conclusion_on_experiment_status": "As of December 2026, zero reviewed experimental publications report a matched laboratory observation of classical Mpemba ordering of finite-time order-parameter instability onset across a second-order phase transition.",
+  "manual_reading_only": [
+    {
+      "id": "MAN-01",
+      "mode": "manual_reading_only",
+      "source": "doi:10.1038/s42005-022-01063-2 / arXiv:2204.03995v1",
+      "summary": "Holtzman & Raz (2022) phenomenological 2-variable Landau model + mean-field AF Ising model; no experimental observation and no Mpemba effect on disordered cooling side of AF Ising."
+    },
+    {
+      "id": "MAN-02",
+      "mode": "manual_reading_only",
+      "source": "arXiv:2502.01758v3 (Phys. Rep. 1164, 1, 2026)",
+      "summary": "Teza et al. (2025) Sec. 3.2 & 3.3 explicitly state zero experimental observation through a 2nd-order PT and highlight whether instability onset is useful beyond mean field."
+    },
+    {
+      "id": "MAN-03",
+      "mode": "manual_reading_only",
+      "source": "arXiv:2605.13564v1 (Akram et al., May 2026)",
+      "summary": "Already-settled record on PC-1358: unconstrained late-time coarsening domain-length/energy crossings in 3D Ising/XY; 2D Ising required m~0 constraint; does not measure finite onset time or experiment."
+    },
+    {
+      "id": "MAN-04",
+      "mode": "manual_reading_only",
+      "source": "PCR-3825 (#3825, Yu & Qian, Dec 2026)",
+      "summary": "Accepted Grade B community result: all-to-all mean-field fixed Hamiltonian with 2 colored slots (3-body coupling), cooling onsets 1.6288 vs 4.1114; explicitly leaves finite-range models and experiments open."
+    },
+    {
+      "id": "MAN-05",
+      "mode": "manual_reading_only",
+      "source": "arXiv:2604.28117 (Blom et al., Apr 2026)",
+      "summary": "Strong Mpemba effect across reentrant transition in AF Ising (pair approximation), terminating in the paramagnetic phase (distinct from ordered-phase onset)."
+    },
+    {
+      "id": "MAN-06",
+      "mode": "manual_reading_only",
+      "source": "arXiv:2610.19870 (Yaacoby, Oct 2026)",
+      "summary": "Rule of thumb linking nonmonotonic low-order equilibrium moment to late-time Ornstein-Uhlenbeck Mpemba relaxation in mean-field AF Ising."
+    },
+    {
+      "id": "MAN-07",
+      "mode": "manual_reading_only",
+      "source": "arXiv:2210.02727 (Vadakkayil & Das, 2022)",
+      "summary": "Constrained m~0 2D Ising Monte Carlo coarsening Mpemba study."
+    },
+    {
+      "id": "MAN-08",
+      "mode": "manual_reading_only",
+      "source": "arXiv:2309.03709 (Chatterjee et al., 2023)",
+      "summary": "Constrained Potts/Ising MC energy and domain-length crossings across transition orders."
+    },
+    {
+      "id": "MAN-09",
+      "mode": "manual_reading_only",
+      "source": "arXiv:2606.25313 (Aadit et al., Jun 2026)",
+      "summary": "Programmable 1,000,000 p-bit FPGA computer sustaining 10^12 probabilistic updates/s; viable exact hardware-emulation platform, no Mpemba onset test reported."
+    },
+    {
+      "id": "MAN-10",
+      "mode": "manual_reading_only",
+      "source": "arXiv:2509.13451 (A. Chatterjee et al., Sep 2025)",
+      "summary": "Direct observation of quantum Mpemba effect in nuclear spins under dipolar relaxation without bath engineering (distinct from classical 2nd-order PT instability onset)."
+    },
+    {
+      "id": "MAN-11",
+      "mode": "manual_reading_only",
+      "source": "arXiv:2508.18906 (Z. Wei et al., Aug 2025)",
+      "summary": "Quantum Mpemba effect in dissipative 1D spin chains at quantum criticality (Lindblad spectrum)."
+    },
+    {
+      "id": "MAN-12",
+      "mode": "manual_reading_only",
+      "source": "arXiv:2507.16976 (A. Summer et al., Jul 2025)",
+      "summary": "Resource-theoretical unification of classical and quantum Mpemba effects."
+    },
+    {
+      "id": "MAN-13",
+      "mode": "manual_reading_only",
+      "source": "Nature 584, 64 (2020) / Teza Sec. 6.2",
+      "summary": "Kumar & Bechhoefer colloidal double-well Mpemba experiment (no phase transition)."
+    },
+    {
+      "id": "MAN-14",
+      "mode": "manual_reading_only",
+      "source": "PRL 133, 010402 (2024) & Nat. Commun. 16, 301 (2025)",
+      "summary": "Trapped-ion quantum Mpemba experiments (symmetry restoration / single-ion strong QME; no classical 2nd-order PT onset)."
+    },
+    {
+      "id": "MAN-15",
+      "mode": "manual_reading_only",
+      "source": "Beale 1986 (doi:10.1103/physrevb.33.1717); Kwak et al. 2015 (doi:10.1103/physreve.92.022134)",
+      "summary": "2D square-lattice spin-1 Blume-Capel tricritical point at (Delta_t/J, T_t/J) ~ (1.966, 0.608), ensuring our bath Tb/J = 1.50 lies > 2.4x T_t inside the pure 2nd-order 2D Ising regime."
+    }
+  ],
+  "n_checked_by_calculation": 10,
+  "n_flagged": 3,
+  "n_manual_reading_only": 15,
+  "schema": "pc-audit/1"
+}

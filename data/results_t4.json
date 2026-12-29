@@ -1,0 +1,110 @@
+{
+  "gtq_crit_vs_pc": {
+    "0.76": 0.24521919960454397,
+    "0.78": 0.24407027481815025,
+    "0.80": 0.24350878942037524,
+    "0.82": 0.2433034748925274,
+    "0.84": 0.2432699720352684
+  },
+  "physical_implication": "Memory erasure at the T_W minimum pushes (gamma*tau_q)_c below or away from the naive delay bound; slow DSC-like cooling (gamma*tau_q >> 1) resets the hot sample into the warm paramagnetic trap and destroys the Mpemba ordering.",
+  "symbolic_checks": {
+    "delta_t_hit_formula": "tau_q * ln((TH - Tb)/(TW - Tb))",
+    "independent_of_Tc": true,
+    "lag_factor_ln_THmTb_over_TWmTb": {
+      "arb_radius": 7.618385257e-83,
+      "str_80dps_prefix": "1.7082438950578461677",
+      "value": 1.7082438950578462
+    }
+  },
+  "theorem": "T4_finite_quench_lag_and_memory_erasure",
+  "uncoupled_pc080": {
+    "gtq_crit_exact_ode": 0.24350878943520357,
+    "naive_gtq_bound_no_erasure": 0.6053024556507065,
+    "slow_limit_gtq10_p_min_H": 0.5016417014696342,
+    "sweep": [
+      {
+        "delta_u_W_minus_H": 1.034004224528842,
+        "gamma_tau_q": 0.0,
+        "mpemba_survives": true,
+        "p_min_H": 0.720952101165366,
+        "p_min_W": 0.5,
+        "u_H": 1.0451776252792704,
+        "u_W": 2.0791818498081125
+      },
+      {
+        "delta_u_W_minus_H": 0.9152632686730553,
+        "gamma_tau_q": 0.02,
+        "mpemba_survives": true,
+        "p_min_H": 0.7129476655401598,
+        "p_min_W": 0.5,
+        "u_H": 1.1950043916062185,
+        "u_W": 2.110267660279274
+      },
+      {
+        "delta_u_W_minus_H": 0.7547843513687014,
+        "gamma_tau_q": 0.05,
+        "mpemba_survives": true,
+        "p_min_H": 0.7018494406259461,
+        "p_min_W": 0.5,
+        "u_H": 1.4030044464943427,
+        "u_W": 2.157788797863044
+      },
+      {
+        "delta_u_W_minus_H": 0.5222375007256796,
+        "gamma_tau_q": 0.1,
+        "mpemba_survives": true,
+        "p_min_H": 0.6853934735941187,
+        "p_min_W": 0.5,
+        "u_H": 1.7172851717878141,
+        "u_W": 2.239522672513494
+      },
+      {
+        "delta_u_W_minus_H": 0.14181532911366324,
+        "gamma_tau_q": 0.2,
+        "mpemba_survives": true,
+        "p_min_H": 0.6583520115214275,
+        "p_min_W": 0.5,
+        "u_H": 2.271857316074442,
+        "u_W": 2.413672645188105
+      },
+      {
+        "delta_u_W_minus_H": -0.43519615383647103,
+        "gamma_tau_q": 0.4,
+        "mpemba_survives": false,
+        "p_min_H": 0.6197130808577956,
+        "p_min_W": 0.5,
+        "u_H": 3.24484885244608,
+        "u_W": 2.809652698609609
+      },
+      {
+        "delta_u_W_minus_H": -1.2912053025605905,
+        "gamma_tau_q": 0.8,
+        "mpemba_survives": false,
+        "p_min_H": 0.5749142687735596,
+        "p_min_W": 0.5,
+        "u_H": 5.012629731768955,
+        "u_W": 3.7214244292083647
+      },
+      {
+        "delta_u_W_minus_H": -2.5514385270100526,
+        "gamma_tau_q": 1.5,
+        "mpemba_survives": false,
+        "p_min_H": 0.5391776742838447,
+        "p_min_W": 0.5,
+        "u_H": 7.990832422385814,
+        "u_W": 5.439393895375761
+      },
+      {
+        "delta_u_W_minus_H": -5.124562187878066,
+        "gamma_tau_q": 3.0,
+        "mpemba_survives": false,
+        "p_min_H": 0.514567244880894,
+        "p_min_W": 0.5,
+        "u_H": 14.434256654238814,
+        "u_W": 9.309694466360748
+      }
+    ],
+    "u_H_0": 1.0451776252792704,
+    "u_W_0": 2.0791818498081125
+  }
+}
