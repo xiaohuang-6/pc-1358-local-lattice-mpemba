@@ -224,7 +224,7 @@ def main() -> None:
                 entry["P_paired_gap_gt_02_in_u"] = sum(1 for a, b in valid if g * (b - a) > 0.2) / len(valid)
                 entry["n_paired"] = len(valid)
 
-    # 5. Probe-field linear-response instability turnaround <m(t)> (exact finite-range HR criterion)
+    # 5. Probe-field linear-response magnetization <m(t)> (note: NOT a match to t_p; see frozen_stability & j0_control!)
     prows = load_csv(MC_RAW_DIR / "quench_probe.csv")
     probe_grp: dict[tuple[float, float, str], list[dict[str, float]]] = defaultdict(list)
     for r in prows:
@@ -333,8 +333,176 @@ def main() -> None:
         ent["mpemba_tp"] = ent["HOT"]["tp_mean"] < ent["WARM"]["tp_mean"]
         ent["ratio_W_over_H"] = ent["WARM"]["tp_mean"] / ent["HOT"]["tp_mean"] if ent["HOT"]["tp_mean"] > 0 else -1.0
 
+    # 9. Revision-1: J=0 null control, separate phase-sensitive FK/S20 with jackknife SE,
+    #    frozen-gate equilibrium stability audit, frozen-gate probe decay, and lag_fk check.
+    rev1_summary: dict[str, Any] = {}
+    j0_path = MC_RAW_DIR / "j0_control.csv"
+    if j0_path.is_file():
+        j0_rows = load_csv(j0_path)
+        j0_grp: dict[tuple[int, str], list[dict[str, float]]] = defaultdict(list)
+        for r in j0_rows:
+            j0_grp[(int(r["L"]), str(r["arm"]))].append({k: float(v) for k, v in r.items() if k != "arm"})
+        j0_out: dict[str, Any] = {}
+        for L in sorted({k[0] for k in j0_grp}):
+            ent: dict[str, Any] = {"L": L}
+            for arm in ("HOT", "WARM"):
+                pts = sorted(j0_grp[(L, arm)], key=lambda d: d["t"])
+                ent[arm] = {
+                    "n_traj": int(pts[0]["n_traj"]),
+                    "n_pc_hit": int(pts[0]["n_pc_hit"]),
+                    "tp_mean": pts[0]["t_p_mean"],
+                    "tp_se": pts[0]["t_p_se"],
+                    "p_end": pts[-1]["p_mean"],
+                    "max_S0": max(d["S0_mean"] for d in pts),
+                    "max_fk_prob": max(d["fk_prob"] for d in pts),
+                    "max_U4": max(d["U4"] for d in pts),
+                }
+            ent["mpemba_tp_at_J0"] = ent["HOT"]["tp_mean"] < ent["WARM"]["tp_mean"]
+            ent["delta_tp"] = ent["WARM"]["tp_mean"] - ent["HOT"]["tp_mean"]
+            ent["z_sep_tp"] = ent["delta_tp"] / max(math.sqrt(ent["HOT"]["tp_se"] ** 2 + ent["WARM"]["tp_se"] ** 2), 1e-12)
+            ent["fk_ever_reaches_half"] = (ent["HOT"]["max_fk_prob"] >= 0.5) or (ent["WARM"]["max_fk_prob"] >= 0.5)
+            j0_out[f"L{L}"] = ent
+        rev1_summary["j0_control"] = j0_out
+
+    j0p_path = MC_RAW_DIR / "j0_probe.csv"
+    if j0p_path.is_file():
+        j0p_rows = load_csv(j0p_path)
+        j0p_grp: dict[str, list[dict[str, float]]] = defaultdict(list)
+        for r in j0p_rows:
+            j0p_grp[str(r["arm"])].append({k: float(v) for k, v in r.items() if k != "arm"})
+        j0p_out: dict[str, Any] = {}
+        for arm, pts in sorted(j0p_grp.items()):
+            pts.sort(key=lambda d: d["t"])
+            j0p_out[arm] = {
+                "m_t0": pts[0]["m_mean"],
+                "m_end": pts[-1]["m_mean"],
+                "m_max": max(d["m_mean"] for d in pts),
+                "max_abs_err_vs_exact": max(abs(d["m_mean"] - d["m_exact_j0"]) for d in pts),
+                "monotone_decayed": abs(pts[-1]["m_mean"]) < 0.005 and max(d["m_mean"] for d in pts) <= pts[0]["m_mean"] + 0.005,
+            }
+        rev1_summary["j0_probe_L32"] = j0p_out
+
+    fk_ps_path = MC_RAW_DIR / "fk_phase_sensitive.csv"
+    if fk_ps_path.is_file():
+        fkr = load_csv(fk_ps_path)
+        fk_grp: dict[tuple[int, str], list[dict[str, float]]] = defaultdict(list)
+        for r in fkr:
+            fk_grp[(int(r["L"]), str(r["arm"]))].append({k: float(v) for k, v in r.items() if k != "arm"})
+        fk_out: dict[str, Any] = {}
+        for L in sorted({k[0] for k in fk_grp}):
+            h0 = sorted(fk_grp[(L, "HOT")], key=lambda d: d["t"])[0]
+            w0 = sorted(fk_grp[(L, "WARM")], key=lambda d: d["t"])[0]
+            dfk = w0["t_fk_half"] - h0["t_fk_half"]
+            zfk = dfk / max(math.sqrt(h0["t_fk_half_se"] ** 2 + w0["t_fk_half_se"] ** 2), 1e-12) if (h0["t_fk_half_se"] > 0 and w0["t_fk_half_se"] > 0) else -1.0
+            ds20 = w0["t_S20"] - h0["t_S20"]
+            zs20 = ds20 / max(math.sqrt(h0["t_S20_se"] ** 2 + w0["t_S20_se"] ** 2), 1e-12) if (h0["t_S20_se"] > 0 and w0["t_S20_se"] > 0) else -1.0
+            fk_out[f"L{L}"] = {
+                "L": L,
+                "n_traj": int(h0["n_traj"]),
+                "HOT": {
+                    "tp_mean": h0["t_p_mean"], "tp_se": h0["t_p_se"],
+                    "t_fk_half": h0["t_fk_half"], "t_fk_half_se": h0["t_fk_half_se"],
+                    "t_S20": h0["t_S20"], "t_S20_se": h0["t_S20_se"],
+                },
+                "WARM": {
+                    "tp_mean": w0["t_p_mean"], "tp_se": w0["t_p_se"],
+                    "t_fk_half": w0["t_fk_half"], "t_fk_half_se": w0["t_fk_half_se"],
+                    "t_S20": w0["t_S20"], "t_S20_se": w0["t_S20_se"],
+                },
+                "delta_fk": dfk, "z_sep_fk": zfk, "mpemba_fk": h0["t_fk_half"] < w0["t_fk_half"],
+                "delta_S20": ds20, "z_sep_S20": zs20, "mpemba_S20": h0["t_S20"] < w0["t_S20"],
+            }
+        rev1_summary["fk_phase_sensitive_g005"] = fk_out
+
+    fs_path = MC_RAW_DIR / "frozen_stability.csv"
+    if fs_path.is_file():
+        fsr = load_csv(fs_path)
+        fs_grp: dict[tuple[int, str], list[dict[str, float]]] = defaultdict(list)
+        for r in fsr:
+            fs_grp[(int(r["L"]), str(r["arm"]))].append({k: float(v) for k, v in r.items() if k != "arm"})
+        fs_out: dict[str, Any] = {}
+        for (L, arm), pts in sorted(fs_grp.items()):
+            pts.sort(key=lambda d: d["t_snap"])
+            ts_s = [d["t_snap"] for d in pts]
+            u4_s = [d["U4_frozen"] for d in pts]
+            ps_s = [d["p_mean"] for d in pts]
+            t_stab = find_crossing(ts_s, u4_s, U4_2D_ISING, rising=True)
+            p_stab = None
+            if t_stab is not None:
+                for i in range(1, len(ts_s)):
+                    if ts_s[i - 1] <= t_stab <= ts_s[i]:
+                        p_stab = ps_s[i - 1] + (t_stab - ts_s[i - 1]) / (ts_s[i] - ts_s[i - 1]) * (ps_s[i] - ps_s[i - 1])
+                        break
+            fs_out[f"L{L}_{arm}"] = {
+                "L": L, "arm": arm,
+                "t_stab_U4_star": t_stab,
+                "p_at_t_stab": p_stab,
+                "snapshots": pts,
+            }
+        rev1_summary["frozen_stability_g005"] = fs_out
+
+    fp_path = MC_RAW_DIR / "frozen_probe_t0.csv"
+    if fp_path.is_file():
+        fpr = load_csv(fp_path)
+        fp_grp: dict[tuple[str, float, str], list[dict[str, float]]] = defaultdict(list)
+        for r in fpr:
+            fp_grp[(str(r["arm"]), round(float(r["t_snap"]), 2), str(r["mode"]))].append(
+                {k: float(v) for k, v in r.items() if k not in ("arm", "mode")}
+            )
+        fp_out: dict[str, Any] = {}
+        for (arm, ts_v, mode), pts in sorted(fp_grp.items()):
+            pts.sort(key=lambda d: d["dt"])
+            ms_p = [d["m_mean"] for d in pts]
+            imax = int(np.argmax(ms_p))
+            fp_out[f"{arm}_t{ts_v:.1f}_{mode}"] = {
+                "arm": arm, "t_snap": ts_v, "mode": mode, "p_mean": pts[0]["p_mean"],
+                "m_dt0": ms_p[0], "m_max": ms_p[imax], "dt_at_max": pts[imax]["dt"],
+                "m_min": min(ms_p), "m_end": ms_p[-1],
+                "end_below_start": ms_p[-1] < ms_p[0],
+            }
+        rev1_summary["frozen_probe_L32"] = fp_out
+
+    lf_path = MC_RAW_DIR / "lag_fk_check.csv"
+    if lf_path.is_file():
+        lfr = load_csv(lf_path)
+        lf_grp: dict[float, dict[str, dict[str, float]]] = defaultdict(dict)
+        for r in lfr:
+            lf_grp[round(float(r["gamma_tau_q"]), 4)][str(r["arm"])] = {k: float(v) for k, v in r.items() if k != "arm"}
+        entries = []
+        gtq_crit_fk = None
+        gtq_crit_tp = None
+        prev_dfk = None
+        prev_dtp = None
+        prev_q = None
+        for gtq, amap in sorted(lf_grp.items()):
+            fh, fw = amap["HOT"]["t_fk_half"], amap["WARM"]["t_fk_half"]
+            th, tw = amap["HOT"]["t_p_mean"], amap["WARM"]["t_p_mean"]
+            dfk = (fw - fh) if (fh >= 0 and fw >= 0) else None
+            dtp = tw - th
+            entries.append({
+                "gamma_tau_q": gtq,
+                "tp_H": th, "tp_W": tw, "tp_H_se": amap["HOT"]["t_p_se"], "tp_W_se": amap["WARM"]["t_p_se"],
+                "t_fk_H": fh, "t_fk_W": fw, "t_fk_H_se": amap["HOT"]["t_fk_half_se"], "t_fk_W_se": amap["WARM"]["t_fk_half_se"],
+                "p_min_H": amap["HOT"]["p_min_mean"],
+                "mpemba_tp_survives": th < tw,
+                "mpemba_fk_survives": (fh < fw) if (fh >= 0 and fw >= 0) else None,
+            })
+            if prev_dfk is not None and dfk is not None and prev_dfk > 0 >= dfk:
+                gtq_crit_fk = prev_q + prev_dfk / (prev_dfk - dfk) * (gtq - prev_q)
+            if prev_dtp is not None and prev_dtp > 0 >= dtp:
+                gtq_crit_tp = prev_q + prev_dtp / (prev_dtp - dtp) * (gtq - prev_q)
+            prev_dfk = dfk
+            prev_dtp = dtp
+            prev_q = gtq
+        rev1_summary["lag_fk_check_L32_g005"] = {
+            "gtq_crit_tp": gtq_crit_tp,
+            "gtq_crit_fk": gtq_crit_fk,
+            "entries": entries,
+        }
+
     out = {
         "theorem": "T3_2D_and_3D_local_lattice_kinetic_MC",
+        "tp_interpretation": "quenched_reference_density_threshold_crossing_p_eq_0.800_not_annealed_stability_change",
         "quenched_2d_pc_Tb150": {
             "U4_star_ref": U4_2D_ISING,
             "pc_at_U4_star_by_L": pc_u4_star,
@@ -357,6 +525,7 @@ def main() -> None:
         "phase_diagram_L32": pd_summary,
         "quench_lag_L32": lag_summary,
         "cubic_3d_check": {"pc_3d_U4_crossing_8_12": pc_3d_cross, "summary": c3_sum},
+        "rev1_stability_and_j0_audit": rev1_summary,
     }
     write_json(DATA_DIR / "results_t3_mc.json", out)
     print(f"T3 OK: pc_U4*(L=48)={pc_u4_star.get('48')}, Tc_U4*(L=48)={tc_u4_star.get('48')}, ctmc_max_z_p={max_z_p:.2f}, ctmc_max_z_S0={max_z_S0:.2f}")

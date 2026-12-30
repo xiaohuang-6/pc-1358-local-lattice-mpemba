@@ -174,6 +174,11 @@ int main() {
     double tc_2d_exact = 2.0 / std::log(1.0 + std::sqrt(2.0));
     double tc_bp_z4 = 2.0 / std::log(2.0);  // z=4 BP: tanh(beta*J) = 1/(z-1) = 1/3 -> 2*beta*J = ln(2)
 
+    // T2b: Exact J=0 FK bond upper bound (strictly < 1/2 = 2D sq bond percolation threshold)
+    double p_bond_tb = 1.0 - std::exp(-2.0 * beta_b);
+    double j0_p_fk_eff_pb = 0.5 * pb * pb * p_bond_tb;
+    double j0_p_fk_eff_p1 = 0.5 * p_bond_tb;
+
     // T4: Quench lag crossing (find critical gamma*tau_q where tp_H == tp_W)
     double lag_lo = 0.01, lag_hi = 1.5;
     for (int i = 0; i < 40; ++i) {
@@ -209,6 +214,8 @@ int main() {
               << "  \"t2_db_max_err\": " << db_max_err << ",\n"
               << "  \"t2_tc_2d_exact\": " << tc_2d_exact << ",\n"
               << "  \"t2_tc_bp_z4\": " << tc_bp_z4 << ",\n"
+              << "  \"t2_j0_p_fk_eff_pb\": " << j0_p_fk_eff_pb << ",\n"
+              << "  \"t2_j0_p_fk_eff_p1\": " << j0_p_fk_eff_p1 << ",\n"
               << "  \"t4_gtq_crit_pc080\": " << gtq_crit << ",\n"
               << "  \"t4_tp_H_gtq02\": " << tp_H_02 << ",\n"
               << "  \"t4_tp_W_gtq02\": " << tp_W_02 << ",\n"

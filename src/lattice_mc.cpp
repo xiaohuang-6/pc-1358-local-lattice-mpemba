@@ -1157,6 +1157,666 @@ void run_ctmc_2x2(const std::string& out_dir, int nthreads) {
     std::fprintf(stderr, "Wrote ctmc_2x2.csv\n");
 }
 
+// 9) Revision-1 reviewer checks:
+//    (a) Exact J=0 null control (density crossing t_p still orders, FK wrapping/S0/probe vanish!)
+//    (b) Separate phase-sensitive FK wrapping onset t_FK(1/2, L) & t_S20 with chunk-jackknife SE
+//    (c) Frozen-gate (gamma=0) equilibrium U4_frozen(t) stability audit along J=1 quench
+//    (d) Frozen-gate (gamma=0) probe magnetization m(dt) separating local alignment vs gate recruitment
+//    (e) Finite quench-lag check for phase-sensitive t_FK(1/2, L=32) reversal under slow cooling
+
+TrajRecord run_single_quench_2d_j0(const Lattice2D& lat, double T0, double gamma, double tmax,
+                                   int ngrid, int fk_stride, double pc_thresh, double m0_bias,
+                                   uint64_t seed) {
+    Rng rng(seed);
+    HeatBathTab tab0, tabb;
+    tab0.init(T0);
+    tabb.init(kTb);
+
+    // Exact J=0 equilibrium draw: i.i.d. active prob p0, symmetric spin +-1
+    std::vector<int8_t> s(lat.N, 0);
+    for (int i = 0; i < lat.N; ++i)
+        s[i] = (rng.u() < tab0.p0) ? ((rng.u() < 0.5) ? 1 : -1) : 0;
+
+    if (m0_bias > 0.0) {
+        int m_cur = 0;
+        for (int i = 0; i < lat.N; ++i) m_cur += s[i];
+        int target = static_cast<int>(std::llround(m0_bias * lat.N));
+        while (m_cur < target) {
+            int i = static_cast<int>(rng.idx(static_cast<uint64_t>(lat.N)));
+            if (s[i] == -1) { s[i] = 1; m_cur += 2; }
+        }
+        while (m_cur > target) {
+            int i = static_cast<int>(rng.idx(static_cast<uint64_t>(lat.N)));
+            if (s[i] == 1) { s[i] = -1; m_cur -= 2; }
+        }
+    }
+
+    int m = 0, act = 0;
+    for (int i = 0; i < lat.N; ++i) { m += s[i]; act += (s[i] != 0); }
+
+    TrajRecord rec;
+    rec.p.assign(ngrid + 1, 0.0);
+    rec.S0.assign(ngrid + 1, 0.0);
+    rec.m4.assign(ngrid + 1, 0.0);
+    rec.abs_m.assign(ngrid + 1, 0.0);
+    rec.fk.assign(ngrid + 1, 0.0);
+    rec.m_signed.assign(ngrid + 1, 0.0);
+    rec.t_p_cross = -1.0;
+    rec.t_m_vis = -1.0;
+
+    std::vector<int> par, rnk, wx_buf, wy_buf;
+    const double p_gate = gamma / (1.0 + gamma);
+    const double inv_rate = 1.0 / (static_cast<double>(lat.N) * (1.0 + gamma));
+    const double dt_grid = tmax / ngrid;
+    const double p_bond_b = 1.0 - std::exp(-2.0 / kTb);  // identical FK test bond prob as J=1
+    const double p0_b = tabb.p0;
+    const double p_zero_b = 1.0 - p0_b;
+    const double p_plus_b = p_zero_b + 0.5 * p0_b;
+
+    double t = 0.0, prev_p = static_cast<double>(act) / lat.N, prev_t = 0.0;
+    if (prev_p >= pc_thresh) rec.t_p_cross = 0.0;
+    int next_g = 0;
+    while (next_g <= ngrid) {
+        double u = std::max(rng.u(), 1e-300);
+        double t_next = t - std::log(u) * inv_rate;
+        while (next_g <= ngrid && next_g * dt_grid <= t_next + 1e-12) {
+            double pd = static_cast<double>(act) / lat.N;
+            double md = static_cast<double>(m) / lat.N;
+            double md2 = md * md;
+            rec.p[next_g] = pd;
+            rec.S0[next_g] = lat.N * md2;
+            rec.m4[next_g] = md2 * md2;
+            rec.abs_m[next_g] = std::fabs(md);
+            rec.m_signed[next_g] = md;
+            if (fk_stride > 0 && (next_g % fk_stride == 0)) {
+                rec.fk[next_g] = fk_wraps_2d(lat, s, p_bond_b, rng, par, wx_buf, wy_buf, rnk) ? 1.0 : 0.0;
+            }
+            ++next_g;
+        }
+        t = t_next;
+        if (next_g > ngrid) break;
+
+        int i = static_cast<int>(rng.idx(static_cast<uint64_t>(lat.N)));
+        int8_t old_s = s[i], new_s = old_s;
+        if (rng.u() < p_gate) {
+            double r = rng.u();
+            new_s = (r < p_zero_b) ? 0 : ((r < p_plus_b) ? 1 : -1);
+        } else if (old_s != 0) {
+            new_s = (rng.u() < 0.5) ? 1 : -1;
+        }
+        if (new_s != old_s) {
+            m += (new_s - old_s);
+            act += ((new_s != 0) ? 1 : 0) - ((old_s != 0) ? 1 : 0);
+            s[i] = new_s;
+            double cur_p = static_cast<double>(act) / lat.N;
+            if (rec.t_p_cross < 0.0 && prev_p < pc_thresh && cur_p >= pc_thresh) {
+                rec.t_p_cross = prev_t + (pc_thresh - prev_p) / (cur_p - prev_p) * (t - prev_t);
+            }
+            prev_p = cur_p;
+            prev_t = t;
+        }
+    }
+    return rec;
+}
+
+double find_crossing_vec(const std::vector<double>& ts, const std::vector<double>& ys, double target) {
+    for (size_t k = 1; k < ts.size(); ++k) {
+        if (ys[k - 1] < target && ys[k] >= target) {
+            return ts[k - 1] + (target - ys[k - 1]) / (ys[k] - ys[k - 1]) * (ts[k] - ts[k - 1]);
+        }
+    }
+    return -1.0;
+}
+
+void run_j0_control(const std::string& out_dir, double pc_thresh, int nthreads) {
+    const double gamma = 0.05;
+    const double tmax = 3.0 / gamma;
+    constexpr int ngrid = 100;
+    constexpr int fk_stride = 5;
+    const double dt = tmax / ngrid;
+    std::vector<int> Ls = {16, 32, 64};
+    std::vector<int> ntraj_map = {400, 240, 140};
+
+    std::ofstream out(out_dir + "/j0_control.csv");
+    out << std::setprecision(10);
+    out << "L,arm,T0,t,p_mean,p_var,S0_mean,m4_mean,U4,fk_prob,t_p_mean,t_p_se,n_traj,n_pc_hit\n";
+
+    for (size_t li = 0; li < Ls.size(); ++li) {
+        int L = Ls[li];
+        int ntraj = ntraj_map[li];
+        Lattice2D lat(L);
+        for (int arm = 0; arm < 2; ++arm) {
+            double T0 = (arm == 0) ? kTh : kTw;
+            std::string aname = (arm == 0) ? "HOT" : "WARM";
+            std::vector<TrajRecord> recs(ntraj);
+            parallel_for_deterministic(ntraj, nthreads, [&](int tr) {
+                uint64_t seed = make_seed(90, static_cast<uint64_t>(L), 0, static_cast<uint64_t>(arm), static_cast<uint64_t>(tr));
+                recs[tr] = run_single_quench_2d_j0(lat, T0, gamma, tmax, ngrid, fk_stride, pc_thresh, 0.0, seed);
+            });
+            double tp_s = 0.0, tp_q = 0.0;
+            int nh = 0;
+            for (int tr = 0; tr < ntraj; ++tr) {
+                if (recs[tr].t_p_cross >= 0.0) {
+                    tp_s += recs[tr].t_p_cross;
+                    tp_q += recs[tr].t_p_cross * recs[tr].t_p_cross;
+                    ++nh;
+                }
+            }
+            double tp_m = (nh > 0) ? tp_s / nh : -1.0;
+            double tp_v = (nh > 1) ? std::max(0.0, (tp_q - nh * tp_m * tp_m) / (nh - 1.0)) : 0.0;
+            double tp_se = (nh > 1) ? std::sqrt(tp_v / nh) : 0.0;
+            for (int g = 0; g <= ngrid; g += fk_stride) {
+                double sp = 0.0, sp2 = 0.0, sS0 = 0.0, sm4 = 0.0, sfk = 0.0;
+                for (int tr = 0; tr < ntraj; ++tr) {
+                    double pv = recs[tr].p[g];
+                    sp += pv; sp2 += pv * pv;
+                    sS0 += recs[tr].S0[g];
+                    sm4 += recs[tr].m4[g];
+                    sfk += recs[tr].fk[g];
+                }
+                double pm = sp / ntraj;
+                double pvar = std::max(0.0, sp2 / ntraj - pm * pm);
+                double S0m = sS0 / ntraj;
+                double m2m = S0m / lat.N;
+                double m4m = sm4 / ntraj;
+                double U4 = (m2m > 0.0) ? (1.0 - m4m / (3.0 * m2m * m2m)) : 0.0;
+                out << L << "," << aname << "," << T0 << "," << (g * dt) << ","
+                    << pm << "," << pvar << "," << S0m << "," << m4m << "," << U4 << ","
+                    << (sfk / ntraj) << "," << tp_m << "," << tp_se << "," << ntraj << "," << nh << "\n";
+            }
+        }
+    }
+    std::fprintf(stderr, "Wrote j0_control.csv\n");
+
+    // J=0 probe test at L=32, gamma=0.05, m0=0.08
+    Lattice2D lat32(32);
+    constexpr int ntraj_p = 400;
+    constexpr double m0 = 0.08;
+    std::ofstream pout(out_dir + "/j0_probe.csv");
+    pout << std::setprecision(10);
+    pout << "gamma,m0,arm,T0,t,p_mean,m_mean,m_se,m_exact_j0\n";
+    for (int arm = 0; arm < 2; ++arm) {
+        double T0 = (arm == 0) ? kTh : kTw;
+        std::string aname = (arm == 0) ? "HOT" : "WARM";
+        std::vector<TrajRecord> recs(ntraj_p);
+        parallel_for_deterministic(ntraj_p, nthreads, [&](int tr) {
+            uint64_t seed = make_seed(91, 32, 1, static_cast<uint64_t>(arm), static_cast<uint64_t>(tr));
+            recs[tr] = run_single_quench_2d_j0(lat32, T0, gamma, tmax, ngrid, 0, pc_thresh, m0, seed);
+        });
+        for (int g = 0; g <= ngrid; g += 2) {
+            double sp = 0.0, sm = 0.0, sm2 = 0.0;
+            for (int tr = 0; tr < ntraj_p; ++tr) {
+                sp += recs[tr].p[g];
+                double mv = recs[tr].m_signed[g];
+                sm += mv; sm2 += mv * mv;
+            }
+            double mm = sm / ntraj_p;
+            double mv = std::max(0.0, (sm2 - ntraj_p * mm * mm) / (ntraj_p - 1.0));
+            double t = g * dt;
+            double m_ex = m0 * std::exp(-(1.0 + gamma) * t);
+            pout << gamma << "," << m0 << "," << aname << "," << T0 << "," << t << ","
+                 << (sp / ntraj_p) << "," << mm << "," << std::sqrt(mv / ntraj_p) << "," << m_ex << "\n";
+        }
+    }
+    std::fprintf(stderr, "Wrote j0_probe.csv\n");
+}
+
+void run_fk_phase_sensitive(const std::string& out_dir, double pc_thresh, int nthreads) {
+    const double gamma = 0.05;
+    const double tmax = 3.0 / gamma;
+    constexpr int ngrid = 100;
+    constexpr int fk_stride = 2;
+    const double dt = tmax / ngrid;
+    constexpr int nchunks = 20;
+    std::vector<int> Ls = {16, 24, 32, 48, 64};
+    std::vector<int> ntraj_map = {400, 320, 240, 160, 120};
+
+    std::ofstream out(out_dir + "/fk_phase_sensitive.csv");
+    out << std::setprecision(10);
+    out << "L,arm,T0,t,p_mean,fk_prob,fk_se,S0_mean,S0_se,t_fk_half,t_fk_half_se,t_S20,t_S20_se,t_p_mean,t_p_se,n_traj\n";
+
+    for (size_t li = 0; li < Ls.size(); ++li) {
+        int L = Ls[li];
+        int ntraj = ntraj_map[li];
+        Lattice2D lat(L);
+        for (int arm = 0; arm < 2; ++arm) {
+            double T0 = (arm == 0) ? kTh : kTw;
+            std::string aname = (arm == 0) ? "HOT" : "WARM";
+            std::vector<TrajRecord> recs(ntraj);
+            parallel_for_deterministic(ntraj, nthreads, [&](int tr) {
+                uint64_t seed = make_seed(92, static_cast<uint64_t>(L), 0, static_cast<uint64_t>(arm), static_cast<uint64_t>(tr));
+                recs[tr] = run_single_quench_2d(lat, T0, gamma, tmax, ngrid, fk_stride, pc_thresh, 0.30, 0.0, 0.0, seed);
+            });
+            std::vector<double> ts_fk, fk_all, S0_all, fk_se_all, S0_se_all, p_all;
+            std::vector<int> g_idx;
+            for (int g = 0; g <= ngrid; g += fk_stride) {
+                g_idx.push_back(g);
+                ts_fk.push_back(g * dt);
+                double sp = 0.0, sfk = 0.0, sS0 = 0.0, sS02 = 0.0;
+                for (int tr = 0; tr < ntraj; ++tr) {
+                    sp += recs[tr].p[g];
+                    sfk += recs[tr].fk[g];
+                    double sv = recs[tr].S0[g];
+                    sS0 += sv; sS02 += sv * sv;
+                }
+                double fm = sfk / ntraj;
+                double sm = sS0 / ntraj;
+                double sv = std::max(0.0, (sS02 - ntraj * sm * sm) / (ntraj - 1.0));
+                p_all.push_back(sp / ntraj);
+                fk_all.push_back(fm);
+                fk_se_all.push_back(std::sqrt(std::max(0.0, fm * (1.0 - fm)) / ntraj));
+                S0_all.push_back(sm);
+                S0_se_all.push_back(std::sqrt(sv / ntraj));
+            }
+            double t_fk = find_crossing_vec(ts_fk, fk_all, 0.5);
+            double t_s20 = find_crossing_vec(ts_fk, S0_all, 20.0);
+            // Leave-one-chunk-out jackknife over nchunks chunks
+            std::vector<double> j_fk, j_s20;
+            for (int c = 0; c < nchunks; ++c) {
+                int lo = (c * ntraj) / nchunks;
+                int hi = ((c + 1) * ntraj) / nchunks;
+                int cnt = ntraj - (hi - lo);
+                std::vector<double> fk_c(g_idx.size(), 0.0), s0_c(g_idx.size(), 0.0);
+                for (size_t ki = 0; ki < g_idx.size(); ++ki) {
+                    int g = g_idx[ki];
+                    double sf = 0.0, sS = 0.0;
+                    for (int tr = 0; tr < ntraj; ++tr) {
+                        if (tr >= lo && tr < hi) continue;
+                        sf += recs[tr].fk[g];
+                        sS += recs[tr].S0[g];
+                    }
+                    fk_c[ki] = sf / cnt;
+                    s0_c[ki] = sS / cnt;
+                }
+                double cf = find_crossing_vec(ts_fk, fk_c, 0.5);
+                double cs = find_crossing_vec(ts_fk, s0_c, 20.0);
+                if (cf >= 0.0) j_fk.push_back(cf);
+                if (cs >= 0.0) j_s20.push_back(cs);
+            }
+            auto jk_se = [](const std::vector<double>& vals) -> double {
+                if (vals.size() < 2) return -1.0;
+                double m = 0.0;
+                for (double v : vals) m += v;
+                m /= static_cast<double>(vals.size());
+                double ss = 0.0;
+                for (double v : vals) ss += (v - m) * (v - m);
+                return std::sqrt((static_cast<double>(vals.size() - 1) / vals.size()) * ss);
+            };
+            double t_fk_se = (t_fk >= 0.0 && j_fk.size() == nchunks) ? jk_se(j_fk) : -1.0;
+            double t_s20_se = (t_s20 >= 0.0 && j_s20.size() == nchunks) ? jk_se(j_s20) : -1.0;
+
+            double tp_s = 0.0, tp_q = 0.0;
+            int nh = 0;
+            for (int tr = 0; tr < ntraj; ++tr) {
+                if (recs[tr].t_p_cross >= 0.0) {
+                    tp_s += recs[tr].t_p_cross;
+                    tp_q += recs[tr].t_p_cross * recs[tr].t_p_cross;
+                    ++nh;
+                }
+            }
+            double tp_m = (nh > 0) ? tp_s / nh : -1.0;
+            double tp_v = (nh > 1) ? std::max(0.0, (tp_q - nh * tp_m * tp_m) / (nh - 1.0)) : 0.0;
+            double tp_se = (nh > 1) ? std::sqrt(tp_v / nh) : 0.0;
+
+            for (size_t ki = 0; ki < g_idx.size(); ++ki) {
+                out << L << "," << aname << "," << T0 << "," << ts_fk[ki] << ","
+                    << p_all[ki] << "," << fk_all[ki] << "," << fk_se_all[ki] << ","
+                    << S0_all[ki] << "," << S0_se_all[ki] << ","
+                    << t_fk << "," << t_fk_se << "," << t_s20 << "," << t_s20_se << ","
+                    << tp_m << "," << tp_se << "," << ntraj << "\n";
+            }
+        }
+    }
+    std::fprintf(stderr, "Wrote fk_phase_sensitive.csv\n");
+}
+
+// Capture gate snapshots {g_i(t_k)} along exact J=1, gamma=0.05 quench and equilibrate
+// frozen-gate spin subsystem at Tb=1.50 to locate the exact instantaneous stability crossing.
+void run_frozen_stability(const std::string& out_dir, int nthreads) {
+    const double gamma = 0.05;
+    const double p_add_b = 1.0 - std::exp(-2.0 / kTb);
+    const double p_gate = gamma / (1.0 + gamma);
+    std::vector<double> t_snaps = {0.0, 3.0, 6.0, 8.0, 10.2, 12.0, 15.0, 18.0, 21.0, 24.6, 27.0, 30.0, 36.0};
+    std::vector<int> Ls = {16, 32};
+    constexpr int ntraj = 120;
+
+    std::ofstream out(out_dir + "/frozen_stability.csv");
+    out << std::setprecision(10);
+    out << "L,arm,T0,t_snap,p_mean,p_se,U4_frozen,U4_frozen_se,S0_frozen,S0_frozen_se,n_traj\n";
+
+    for (int L : Ls) {
+        Lattice2D lat(L);
+        const double inv_rate = 1.0 / (static_cast<double>(lat.N) * (1.0 + gamma));
+        HeatBathTab tabb;
+        tabb.init(kTb);
+        for (int arm = 0; arm < 2; ++arm) {
+            double T0 = (arm == 0) ? kTh : kTw;
+            std::string aname = (arm == 0) ? "HOT" : "WARM";
+            HeatBathTab tab0;
+            tab0.init(T0);
+            const size_t ns = t_snaps.size();
+            std::vector<std::vector<double>> dm2(ns, std::vector<double>(ntraj, 0.0));
+            std::vector<std::vector<double>> dm4(ns, std::vector<double>(ntraj, 0.0));
+            std::vector<std::vector<double>> dp(ns, std::vector<double>(ntraj, 0.0));
+
+            parallel_for_deterministic(ntraj, nthreads, [&](int tr) {
+                Rng rng(make_seed(93, static_cast<uint64_t>(L), 0, static_cast<uint64_t>(arm), static_cast<uint64_t>(tr)));
+                std::vector<int8_t> s(lat.N, 0);
+                for (int i = 0; i < lat.N; ++i)
+                    s[i] = (rng.u() < tab0.p0) ? ((rng.u() < 0.5) ? 1 : -1) : 0;
+                std::vector<int> stk;
+                stk.reserve(lat.N);
+                for (int sw = 0; sw < 40; ++sw) eq_sweep_2d(lat, s, tab0, rng, stk, 2);
+
+                double t = 0.0;
+                size_t si = 0;
+                std::vector<int8_t> sf(lat.N, 0);
+                while (si < ns) {
+                    double u = std::max(rng.u(), 1e-300);
+                    double t_next = t - std::log(u) * inv_rate;
+                    while (si < ns && t_snaps[si] <= t_next + 1e-12) {
+                        // Freeze active-site mask g_i = (s_i != 0), equilibrate fresh spins with Wolff at Tb=1.50
+                        int act = 0;
+                        for (int i = 0; i < lat.N; ++i) {
+                            if (s[i] != 0) {
+                                sf[i] = (rng.u() < 0.5) ? 1 : -1;
+                                ++act;
+                            } else {
+                                sf[i] = 0;
+                            }
+                        }
+                        dp[si][tr] = static_cast<double>(act) / lat.N;
+                        int n_eq_f = (L >= 32) ? 100 : 80;
+                        int n_meas_f = 80;
+                        int n_wf = (act < 0.78 * lat.N) ? 20 : 4;
+                        double sm2 = 0.0, sm4 = 0.0;
+                        Rng frng(make_seed(94, static_cast<uint64_t>(L), static_cast<uint64_t>(si),
+                                           static_cast<uint64_t>(arm), static_cast<uint64_t>(tr)));
+                        for (int sw = 0; sw < n_eq_f + n_meas_f; ++sw) {
+                            for (int c = 0; c < n_wf; ++c) wolff_2d(lat, sf, p_add_b, frng, stk);
+                            if (sw >= n_eq_f) {
+                                int msum = 0;
+                                for (int i = 0; i < lat.N; ++i) msum += sf[i];
+                                double md = static_cast<double>(msum) / lat.N;
+                                double md2 = md * md;
+                                sm2 += md2;
+                                sm4 += md2 * md2;
+                            }
+                        }
+                        dm2[si][tr] = sm2 / n_meas_f;
+                        dm4[si][tr] = sm4 / n_meas_f;
+                        ++si;
+                    }
+                    t = t_next;
+                    if (si >= ns) break;
+                    int i = static_cast<int>(rng.idx(static_cast<uint64_t>(lat.N)));
+                    int h = lat.hsum(s, i) + 4;
+                    int8_t old_s = s[i], new_s = old_s;
+                    if (rng.u() < p_gate) {
+                        double r = rng.u();
+                        new_s = (r < tabb.p_zero[h]) ? 0 : ((r < tabb.p_plus[h]) ? 1 : -1);
+                    } else if (old_s != 0) {
+                        new_s = (rng.u() < tabb.p_spin[h]) ? 1 : -1;
+                    }
+                    s[i] = new_s;
+                }
+            });
+
+            for (size_t si = 0; si < ns; ++si) {
+                double pm = 0.0, m2 = 0.0, m4 = 0.0;
+                for (int tr = 0; tr < ntraj; ++tr) {
+                    pm += dp[si][tr]; m2 += dm2[si][tr]; m4 += dm4[si][tr];
+                }
+                pm /= ntraj; m2 /= ntraj; m4 /= ntraj;
+                double pv = 0.0, s0v = 0.0, jk_mean = 0.0, jk_var = 0.0;
+                std::vector<double> ujk(ntraj);
+                for (int tr = 0; tr < ntraj; ++tr) {
+                    pv += (dp[si][tr] - pm) * (dp[si][tr] - pm);
+                    s0v += (lat.N * dm2[si][tr] - lat.N * m2) * (lat.N * dm2[si][tr] - lat.N * m2);
+                    double m2j = (m2 * ntraj - dm2[si][tr]) / (ntraj - 1.0);
+                    double m4j = (m4 * ntraj - dm4[si][tr]) / (ntraj - 1.0);
+                    ujk[tr] = 1.0 - m4j / (3.0 * m2j * m2j);
+                    jk_mean += ujk[tr];
+                }
+                jk_mean /= ntraj;
+                for (int tr = 0; tr < ntraj; ++tr) jk_var += (ujk[tr] - jk_mean) * (ujk[tr] - jk_mean);
+                double U4 = 1.0 - m4 / (3.0 * m2 * m2);
+                double U4_se = std::sqrt(((ntraj - 1.0) / ntraj) * jk_var);
+                double p_se = std::sqrt(pv / (ntraj * (ntraj - 1.0)));
+                double S0_se = std::sqrt(s0v / (ntraj * (ntraj - 1.0)));
+                out << L << "," << aname << "," << T0 << "," << t_snaps[si] << ","
+                    << pm << "," << p_se << "," << U4 << "," << U4_se << ","
+                    << (lat.N * m2) << "," << S0_se << "," << ntraj << "\n";
+            }
+        }
+    }
+    std::fprintf(stderr, "Wrote frozen_stability.csv\n");
+}
+
+// Pure spin-only (gamma=0) probe decay/growth on frozen active-site geometries captured
+// at t=0, 10.2, 24.6 along the L=32, J=1, gamma=0.05 quench.
+void run_frozen_probe_t0(const std::string& out_dir, int nthreads) {
+    const int L = 32;
+    Lattice2D lat(L);
+    const double gamma = 0.05;
+    const double p_gate = gamma / (1.0 + gamma);
+    const double inv_rate_q = 1.0 / (static_cast<double>(lat.N) * (1.0 + gamma));
+    const double inv_rate_spin = 1.0 / static_cast<double>(lat.N);
+    const double dt_max = 30.0;
+    constexpr int ngrid = 50;
+    const double dt_grid = dt_max / ngrid;
+    constexpr int ntraj = 320;
+    constexpr double m0 = 0.08;
+    std::vector<double> t_snaps = {0.0, 10.2, 24.6};
+    HeatBathTab tabb;
+    tabb.init(kTb);
+
+    std::ofstream out(out_dir + "/frozen_probe_t0.csv");
+    out << std::setprecision(10);
+    out << "arm,t_snap,mode,p_mean,dt,m_mean,m_se,n_traj\n";
+
+    auto tilt_to_m0 = [&](std::vector<int8_t>& sv, Rng& rng) {
+        int m_cur = 0;
+        for (int i = 0; i < lat.N; ++i) m_cur += sv[i];
+        int target = static_cast<int>(std::llround(m0 * lat.N));
+        while (m_cur < target) {
+            int i = static_cast<int>(rng.idx(static_cast<uint64_t>(lat.N)));
+            if (sv[i] == -1) { sv[i] = 1; m_cur += 2; }
+        }
+        while (m_cur > target) {
+            int i = static_cast<int>(rng.idx(static_cast<uint64_t>(lat.N)));
+            if (sv[i] == 1) { sv[i] = -1; m_cur -= 2; }
+        }
+    };
+
+    for (int arm = 0; arm < 2; ++arm) {
+        double T0 = (arm == 0) ? kTh : kTw;
+        std::string aname = (arm == 0) ? "HOT" : "WARM";
+        HeatBathTab tab0;
+        tab0.init(T0);
+        // Capture snapshots at t=0, 10.2, 24.6
+        std::vector<std::vector<std::vector<int8_t>>> snaps(t_snaps.size(), std::vector<std::vector<int8_t>>(ntraj));
+        parallel_for_deterministic(ntraj, nthreads, [&](int tr) {
+            Rng rng(make_seed(95, 32, 0, static_cast<uint64_t>(arm), static_cast<uint64_t>(tr)));
+            std::vector<int8_t> s(lat.N, 0);
+            for (int i = 0; i < lat.N; ++i)
+                s[i] = (rng.u() < tab0.p0) ? ((rng.u() < 0.5) ? 1 : -1) : 0;
+            std::vector<int> stk;
+            for (int sw = 0; sw < 40; ++sw) eq_sweep_2d(lat, s, tab0, rng, stk, 2);
+            double t = 0.0;
+            size_t si = 0;
+            while (si < t_snaps.size()) {
+                double u = std::max(rng.u(), 1e-300);
+                double t_next = t - std::log(u) * inv_rate_q;
+                while (si < t_snaps.size() && t_snaps[si] <= t_next + 1e-12) {
+                    snaps[si][tr] = s;
+                    ++si;
+                }
+                t = t_next;
+                if (si >= t_snaps.size()) break;
+                int i = static_cast<int>(rng.idx(static_cast<uint64_t>(lat.N)));
+                int h = lat.hsum(s, i) + 4;
+                int8_t old_s = s[i], new_s = old_s;
+                if (rng.u() < p_gate) {
+                    double r = rng.u();
+                    new_s = (r < tabb.p_zero[h]) ? 0 : ((r < tabb.p_plus[h]) ? 1 : -1);
+                } else if (old_s != 0) {
+                    new_s = (rng.u() < tabb.p_spin[h]) ? 1 : -1;
+                }
+                s[i] = new_s;
+            }
+        });
+
+        for (size_t si = 0; si < t_snaps.size(); ++si) {
+            int nmodes = (si == 0) ? 2 : 1;  // fresh + keep at t=0, fresh at t=10.2, 24.6
+            for (int md_i = 0; md_i < nmodes; ++md_i) {
+                std::string mname = (md_i == 0) ? "frozen_g0_fresh" : "frozen_g0_keep";
+                std::vector<std::vector<double>> mrec(ntraj, std::vector<double>(ngrid + 1, 0.0));
+                std::vector<double> prec(ntraj, 0.0);
+                parallel_for_deterministic(ntraj, nthreads, [&](int tr) {
+                    Rng rng(make_seed(96, static_cast<uint64_t>(si), static_cast<uint64_t>(md_i),
+                                      static_cast<uint64_t>(arm), static_cast<uint64_t>(tr)));
+                    std::vector<int8_t> sf = snaps[si][tr];
+                    int act = 0;
+                    for (int i = 0; i < lat.N; ++i) {
+                        if (sf[i] != 0) {
+                            ++act;
+                            if (md_i == 0) sf[i] = (rng.u() < 0.5) ? 1 : -1;
+                        }
+                    }
+                    prec[tr] = static_cast<double>(act) / lat.N;
+                    tilt_to_m0(sf, rng);
+                    int msum = 0;
+                    for (int i = 0; i < lat.N; ++i) msum += sf[i];
+                    double t = 0.0;
+                    int next_g = 0;
+                    while (next_g <= ngrid) {
+                        double u = std::max(rng.u(), 1e-300);
+                        double t_next = t - std::log(u) * inv_rate_spin;
+                        while (next_g <= ngrid && next_g * dt_grid <= t_next + 1e-12) {
+                            mrec[tr][next_g] = static_cast<double>(msum) / lat.N;
+                            ++next_g;
+                        }
+                        t = t_next;
+                        if (next_g > ngrid) break;
+                        int i = static_cast<int>(rng.idx(static_cast<uint64_t>(lat.N)));
+                        if (sf[i] != 0) {
+                            int h = lat.hsum(sf, i) + 4;
+                            int8_t ns = (rng.u() < tabb.p_spin[h]) ? 1 : -1;
+                            if (ns != sf[i]) {
+                                msum += (ns - sf[i]);
+                                sf[i] = ns;
+                            }
+                        }
+                    }
+                });
+                double pm = 0.0;
+                for (int tr = 0; tr < ntraj; ++tr) pm += prec[tr];
+                pm /= ntraj;
+                for (int g = 0; g <= ngrid; ++g) {
+                    double sm = 0.0, sm2 = 0.0;
+                    for (int tr = 0; tr < ntraj; ++tr) {
+                        sm += mrec[tr][g]; sm2 += mrec[tr][g] * mrec[tr][g];
+                    }
+                    double mm = sm / ntraj;
+                    double mv = std::max(0.0, (sm2 - ntraj * mm * mm) / (ntraj - 1.0));
+                    out << aname << "," << t_snaps[si] << "," << mname << "," << pm << ","
+                        << (g * dt_grid) << "," << mm << "," << std::sqrt(mv / ntraj) << "," << ntraj << "\n";
+                }
+            }
+        }
+    }
+    std::fprintf(stderr, "Wrote frozen_probe_t0.csv\n");
+}
+
+void run_lag_fk_check(const std::string& out_dir, double pc_thresh, int nthreads) {
+    const int L = 32;
+    Lattice2D lat(L);
+    const double gamma = 0.05;
+    std::vector<double> gtq_list = {0.0, 0.10, 0.20, 0.40, 0.80};
+    constexpr int ngrid = 100;
+    constexpr int fk_stride = 2;
+    constexpr int ntraj = 160;
+    constexpr int nchunks = 16;
+
+    std::ofstream out(out_dir + "/lag_fk_check.csv");
+    out << std::setprecision(10);
+    out << "gamma,gamma_tau_q,tau_q,arm,n_traj,t_p_mean,t_p_se,t_fk_half,t_fk_half_se,p_min_mean\n";
+
+    for (size_t qi = 0; qi < gtq_list.size(); ++qi) {
+        double gtq = gtq_list[qi];
+        double tau_q = gtq / gamma;
+        double tmax = (3.0 + 4.5 * gtq) / gamma;
+        double dt = tmax / ngrid;
+        for (int arm = 0; arm < 2; ++arm) {
+            double T0 = (arm == 0) ? kTh : kTw;
+            std::string aname = (arm == 0) ? "HOT" : "WARM";
+            std::vector<TrajRecord> recs(ntraj);
+            parallel_for_deterministic(ntraj, nthreads, [&](int tr) {
+                uint64_t seed = make_seed(97, qi, static_cast<uint64_t>(L),
+                                          static_cast<uint64_t>(arm), static_cast<uint64_t>(tr));
+                recs[tr] = run_single_quench_2d(lat, T0, gamma, tmax, ngrid, fk_stride,
+                                                pc_thresh, 0.30, 0.0, tau_q, seed);
+            });
+            std::vector<double> ts_fk, fk_all;
+            std::vector<int> g_idx;
+            for (int g = 0; g <= ngrid; g += fk_stride) {
+                g_idx.push_back(g);
+                ts_fk.push_back(g * dt);
+                double sfk = 0.0;
+                for (int tr = 0; tr < ntraj; ++tr) sfk += recs[tr].fk[g];
+                fk_all.push_back(sfk / ntraj);
+            }
+            double t_fk = find_crossing_vec(ts_fk, fk_all, 0.5);
+            std::vector<double> j_fk;
+            for (int c = 0; c < nchunks; ++c) {
+                int lo = (c * ntraj) / nchunks;
+                int hi = ((c + 1) * ntraj) / nchunks;
+                int cnt = ntraj - (hi - lo);
+                std::vector<double> fk_c(g_idx.size(), 0.0);
+                for (size_t ki = 0; ki < g_idx.size(); ++ki) {
+                    int g = g_idx[ki];
+                    double sf = 0.0;
+                    for (int tr = 0; tr < ntraj; ++tr) {
+                        if (tr >= lo && tr < hi) continue;
+                        sf += recs[tr].fk[g];
+                    }
+                    fk_c[ki] = sf / cnt;
+                }
+                double cf = find_crossing_vec(ts_fk, fk_c, 0.5);
+                if (cf >= 0.0) j_fk.push_back(cf);
+            }
+            double t_fk_se = -1.0;
+            if (t_fk >= 0.0 && j_fk.size() == nchunks) {
+                double m = 0.0;
+                for (double v : j_fk) m += v;
+                m /= nchunks;
+                double ss = 0.0;
+                for (double v : j_fk) ss += (v - m) * (v - m);
+                t_fk_se = std::sqrt((static_cast<double>(nchunks - 1) / nchunks) * ss);
+            }
+            double tp_s = 0.0, tp_q = 0.0, pmin_s = 0.0;
+            int nh = 0;
+            for (int tr = 0; tr < ntraj; ++tr) {
+                double pm = 1.0;
+                for (double pv : recs[tr].p) pm = std::min(pm, pv);
+                pmin_s += pm;
+                if (recs[tr].t_p_cross >= 0.0) {
+                    tp_s += recs[tr].t_p_cross;
+                    tp_q += recs[tr].t_p_cross * recs[tr].t_p_cross;
+                    ++nh;
+                }
+            }
+            double tp_m = (nh > 0) ? tp_s / nh : -1.0;
+            double tp_v = (nh > 1) ? std::max(0.0, (tp_q - nh * tp_m * tp_m) / (nh - 1.0)) : 0.0;
+            double tp_se = (nh > 1) ? std::sqrt(tp_v / nh) : 0.0;
+            out << gamma << "," << gtq << "," << tau_q << "," << aname << "," << ntraj << ","
+                << tp_m << "," << tp_se << "," << t_fk << "," << t_fk_se << "," << (pmin_s / ntraj) << "\n";
+        }
+    }
+    std::fprintf(stderr, "Wrote lag_fk_check.csv\n");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1185,5 +1845,12 @@ int main(int argc, char** argv) {
     if (mode == "lag" || mode == "all") run_quench_lag(out_dir, pc_thresh, nthreads);
     if (mode == "3d" || mode == "all") run_cubic_3d(out_dir, nthreads);
     if (mode == "ctmc2x2" || mode == "all") run_ctmc_2x2(out_dir, nthreads);
+    if (mode == "rev1" || mode == "all") {
+        run_j0_control(out_dir, pc_thresh, nthreads);
+        run_fk_phase_sensitive(out_dir, pc_thresh, nthreads);
+        run_frozen_stability(out_dir, nthreads);
+        run_frozen_probe_t0(out_dir, nthreads);
+        run_lag_fk_check(out_dir, pc_thresh, nthreads);
+    }
     return 0;
 }

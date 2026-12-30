@@ -57,6 +57,11 @@ def verify_all(
         assert rr["N_var_tp_universal"] > 0.0, f"T2: invalid variance at g={gs}"
     assert t2["ctmc_2x2_exact"]["HOT"]["db_max_flux_err"][0] < 1e-13, "T2: 2x2 CTMC DB error"
     assert t2["ctmc_2x2_exact"]["WARM"]["db_max_flux_err"][0] < 1e-13, "T2: 2x2 CTMC DB error"
+    assert sc2["j0_fk_impossibility_proven"] is True, "T2: J=0 FK impossibility proof flag missing"
+    j0b = t2["j0_null_bounds"]
+    assert j0b["p_fk_eff_max_at_pb"]["value"] < j0b["p_fk_eff_max_at_p1"]["value"] < 0.5, "T2: J=0 FK bond bound not subcritical"
+    assert j0b["p_same_spin_site_max"] < j0b["p_c_site_2d_sq"], "T2: J=0 same-spin site bound not subcritical"
+    assert j0b["S0_max_at_J0"]["value"] < 1.0, "T2: J=0 S0 upper bound invalid"
 
     # 3. Theorem 3: Converged 2D/3D local lattice MC
     cv = t3["ctmc_2x2_validation"]
@@ -98,7 +103,7 @@ def verify_all(
     ]
     assert all(9.5 < d < 13.5 for d in fk_leads), f"T3: FK lead drifted: {fk_leads}"
 
-    # Check probe-field linear-response physics (beyond-mean-field percolating-backbone effect!)
+    # Check probe-field response (honest scope: HOT rises from t=0 and WARM turns at t=6.60, NOT at t_p!)
     pr = t3["probe_response_L32"]
     for g in ("0.05", "0.25"):
         kw = f"g{g}_m0.08_WARM"
@@ -116,6 +121,45 @@ def verify_all(
     assert len(c3) == 6, "T3: expected 6 3D entries"
     for ck, ent in c3.items():
         assert ent["mpemba_tp"] is True, f"T3: 3D Mpemba failed at {ck}"
+
+    # Revision-1: explicit density-threshold interpretation, J=0 null control, separate FK/S20,
+    # frozen-gate stability audit, frozen-gate probe, and phase-sensitive lag_fk reversal.
+    assert t3.get("tp_interpretation") == "quenched_reference_density_threshold_crossing_p_eq_0.800_not_annealed_stability_change", "T3: missing explicit t_p interpretation"
+    rv = t3["rev1_stability_and_j0_audit"]
+    j0c = rv["j0_control"]
+    assert set(j0c.keys()) == {"L16", "L32", "L64"}, "T3: J=0 control sizes mismatch"
+    j0_max_fk = 0.0
+    for lk, ent in j0c.items():
+        assert ent["mpemba_tp_at_J0"] is True, f"T3: J=0 density crossing failed at {lk}"
+        assert ent["fk_ever_reaches_half"] is False, f"T3: J=0 FK must never reach 0.5 at {lk}"
+        j0_max_fk = max(j0_max_fk, ent["HOT"]["max_fk_prob"], ent["WARM"]["max_fk_prob"])
+        assert ent["HOT"]["max_fk_prob"] == 0.0 and ent["WARM"]["max_fk_prob"] == 0.0, f"T3: J=0 FK nonzero at {lk}"
+        assert ent["HOT"]["max_S0"] < 1.25 and ent["WARM"]["max_S0"] < 1.25, f"T3: J=0 S0 unexpectedly large at {lk}"
+    j0p = rv["j0_probe_L32"]
+    for arm in ("HOT", "WARM"):
+        assert j0p[arm]["monotone_decayed"] is True, f"T3: J=0 probe did not decay for {arm}"
+        assert j0p[arm]["max_abs_err_vs_exact"] < 0.02, f"T3: J=0 probe deviated from exact exp decay for {arm}"
+    fkps = rv["fk_phase_sensitive_g005"]
+    assert set(fkps.keys()) == {"L16", "L24", "L32", "L48", "L64"}, "T3: fk_phase_sensitive sizes mismatch"
+    for lk, ent in fkps.items():
+        assert ent["mpemba_fk"] is True and 9.0 < ent["delta_fk"] < 15.0, f"T3: FK lead failed at {lk}"
+        assert ent["mpemba_S20"] is True and ent["z_sep_S20"] > 2.0, f"T3: S20 Mpemba failed at {lk}"
+    fst = rv["frozen_stability_g005"]
+    assert set(fst.keys()) == {"L16_HOT", "L16_WARM", "L32_HOT", "L32_WARM"}, "T3: frozen_stability keys mismatch"
+    for fk_k, ent in fst.items():
+        assert ent["p_at_t_stab"] is not None and 0.78 <= ent["p_at_t_stab"] <= 0.82, f"T3: frozen p_stab OOB at {fk_k}: {ent['p_at_t_stab']}"
+    assert fst["L16_HOT"]["t_stab_U4_star"] < fst["L16_WARM"]["t_stab_U4_star"], "T3: frozen L16 t_stab ordering failed"
+    assert fst["L32_HOT"]["t_stab_U4_star"] < fst["L32_WARM"]["t_stab_U4_star"], "T3: frozen L32 t_stab ordering failed"
+    fpr = rv["frozen_probe_L32"]
+    assert fpr["WARM_t0.0_frozen_g0_fresh"]["end_below_start"] is True, "T3: frozen WARM t=0 fresh did not decay"
+    assert fpr["WARM_t0.0_frozen_g0_keep"]["end_below_start"] is True, "T3: frozen WARM t=0 keep did not decay"
+    assert fpr["HOT_t0.0_frozen_g0_fresh"]["m_max"] > fpr["HOT_t0.0_frozen_g0_fresh"]["m_dt0"], "T3: frozen HOT t=0 transient alignment missing"
+    assert fpr["HOT_t0.0_frozen_g0_fresh"]["m_end"] < fpr["HOT_t0.0_frozen_g0_fresh"]["m_max"], "T3: frozen HOT t=0 post-peak decay missing"
+    assert fpr["HOT_t10.2_frozen_g0_fresh"]["m_end"] > 0.15 and fpr["WARM_t24.6_frozen_g0_fresh"]["m_end"] > 0.15, "T3: frozen critical-point probe did not grow"
+    lfk = rv["lag_fk_check_L32_g005"]
+    assert lfk["gtq_crit_fk"] is not None and 0.05 < lfk["gtq_crit_fk"] < 0.40, f"T3: lag_fk gtq_crit OOB: {lfk['gtq_crit_fk']}"
+    assert lfk["entries"][0]["mpemba_fk_survives"] is True, "T3: lag_fk instant quench failed"
+    assert lfk["entries"][-1]["mpemba_fk_survives"] is False, "T3: lag_fk slow quench did not reverse"
 
     # 4. Theorem 4: Finite quench-lag robustness & memory erasure
     assert t4["symbolic_checks"]["independent_of_Tc"] is True, "T4: lag independence check failed"
@@ -171,6 +215,8 @@ def verify_all(
             abs(cpp["t2_tp_W_g005"] - t2["uncoupled_onset_pc080"]["0.05"]["tp_W"]),
             abs(cpp["t2_tc_2d_exact"] - u2["Tc_2d_pure_exact"]["value"]),
             abs(cpp["t2_tc_bp_z4"] - u2["Tc_BP_z4_pure"]["value"]),
+            abs(cpp["t2_j0_p_fk_eff_pb"] - j0b["p_fk_eff_max_at_pb"]["value"]),
+            abs(cpp["t2_j0_p_fk_eff_p1"] - j0b["p_fk_eff_max_at_p1"]["value"]),
             cpp["t2_db_max_err"],
         )
         e_t4 = abs(cpp["t4_gtq_crit_pc080"] - u4d["gtq_crit_exact_ode"])
@@ -206,6 +252,10 @@ def verify_all(
         "fss_entries_passed": len(fss),
         "phase_diagram_slices": len(pd_s),
         "cubic_3d_entries_passed": len(c3),
+        "j0_control_max_fk": j0_max_fk,
+        "fk_phase_sensitive_entries": len(fkps),
+        "frozen_stability_entries": len(fst),
+        "lag_fk_gtq_crit": round(lfk["gtq_crit_fk"], 5),
         "cpp_err_T1": float(f"{errs_live['T1']:.3e}"),
         "cpp_err_T2": float(f"{errs_live['T2']:.3e}"),
         "cpp_err_T4": float(f"{errs_live['T4']:.3e}"),

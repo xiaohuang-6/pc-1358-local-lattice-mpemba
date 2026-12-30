@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""30 adversarial math, code, physics, audit, and manifest SHA-256 tamper tests for PC-1358."""
+"""34 adversarial math, code, physics, audit, and manifest SHA-256 tamper tests for PC-1358."""
 from __future__ import annotations
 
 import copy
@@ -145,6 +145,20 @@ def run_tamper_tests() -> None:
             (tr / "README.md").write_text((tr / "README.md").read_text(encoding="utf-8") + "\nTAMPER\n", encoding="utf-8")
             call_with(check_manifest=True, repo=tr)
     add("MANIFEST_readme_byte_tamper", tm_manifest)
+
+    # Revision-1 stability & J=0 null-control tampers (31-34)
+    def tm_t2_j0_fk():
+        x = copy.deepcopy(t2); x["j0_null_bounds"]["p_fk_eff_max_at_p1"]["value"] = 0.6; call_with(t2=x)
+    def tm_t3_j0_fk():
+        x = copy.deepcopy(t3); x["rev1_stability_and_j0_audit"]["j0_control"]["L64"]["HOT"]["max_fk_prob"] = 0.25; call_with(t3=x)
+    def tm_t3_frozen_p():
+        x = copy.deepcopy(t3); x["rev1_stability_and_j0_audit"]["frozen_stability_g005"]["L32_HOT"]["p_at_t_stab"] = 0.65; call_with(t3=x)
+    def tm_t3_lag_fk():
+        x = copy.deepcopy(t3); x["rev1_stability_and_j0_audit"]["lag_fk_check_L32_g005"]["entries"][-1]["mpemba_fk_survives"] = True; call_with(t3=x)
+    add("T2_j0_fk_bound_supercritical", tm_t2_j0_fk)
+    add("T3_j0_fk_nonzero", tm_t3_j0_fk)
+    add("T3_frozen_p_stab_shifted", tm_t3_frozen_p)
+    add("T3_lag_fk_no_reversal", tm_t3_lag_fk)
 
     rejected = 0
     for name, fn in cases:

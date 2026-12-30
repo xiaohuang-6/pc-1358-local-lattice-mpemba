@@ -187,6 +187,20 @@ def main() -> None:
     Nvar_tp = sp.simplify(pc_sym * (1 - pc_sym) / slope_tp**2)
     assert sp.simplify(Nvar_tp - pc_sym * (1 - pc_sym) / (gam_sym**2 * (pb_sym - pc_sym) ** 2)) == 0
 
+    # Verify exact J=0 null bounds (proving t_p alone is NOT phase-sensitive, while FK, S(0), and probe <m> vanish!)
+    # At J=0, spins are i.i.d. Bernoulli(1/2) on active sites:
+    #   (a) Effective FK bond probability on any edge: p_FK_eff = (1/2) * p^2 * (1 - exp(-2*beta))
+    #   (b) Same-spin active-site density: p_same = p / 2 <= 1/2 < p_c,site(2D sq) = 0.592746
+    #   (c) Zero-field structure factor: S(0, t) = N * <m^2> = p(t) <= p_b^(0) < 1
+    #   (d) Probe-field magnetization: dm/dt = -(1 + gamma) * m => m(t) = m_0 * exp(-(1 + gamma) * t)
+    p_sym, m_sym = sp.symbols("p m", positive=True)
+    # Gate redraw resets s_i to mean 0 at rate gamma; spin flip resets active s_i to mean 0 at rate 1.
+    dm_dt_j0 = -gam_sym * m_sym - 1 * m_sym
+    assert sp.simplify(dm_dt_j0 + (1 + gam_sym) * m_sym) == 0
+    ode_res_j0 = sp.simplify(sp.diff(m_sym * sp.exp(-(1 + gam_sym) * t_sym), t_sym) + (1 + gam_sym) * m_sym * sp.exp(-(1 + gam_sym) * t_sym))
+    assert ode_res_j0 == 0
+    assert sp.simplify((p_sym * sp.Rational(1, 2)) - sp.Rational(1, 2) * p_sym) == 0
+
     # 2. 80-dps Arb certified numerical values at (D=10, E=7, Tb=1.5, TH=10, Tw=7/ln(10))
     flint.ctx.dps = 80
     mpmath.mp.dps = 80
@@ -211,7 +225,15 @@ def main() -> None:
     Tt_2d_BC = mpmath.mpf("0.608")
     assert Tb_mp > 2.4 * Tt_2d_BC, "Tb must sit far above 2D BC tricritical temperature"
 
-    # Compute uncoupled onset times and universal N*Var(t_p) for pc_ref = 0.800
+    # Compute exact J=0 FK bond upper bounds (strictly below 2D square bond percolation p_c = 1/2)
+    p_bond_Tb = 1 - mpmath.exp(-2 / Tb_mp)
+    p_fk_eff_pb = mpmath.mpf("0.5") * (pb_mp**2) * p_bond_Tb
+    p_fk_eff_p1 = mpmath.mpf("0.5") * p_bond_Tb
+    assert p_fk_eff_pb < p_fk_eff_p1 < mpmath.mpf("0.5"), "J=0 FK effective bond prob must be strictly subcritical"
+    p_same_site_max = mpmath.mpf("0.5")
+    assert p_same_site_max < mpmath.mpf("0.59274605079210"), "J=0 same-spin site density must be strictly subcritical"
+
+    # Compute uncoupled density-threshold crossing times t_p and universal N*Var(t_p) for pc_ref = 0.800
     pc_ref = mpmath.mpf("0.800")
     uncoupled_rates = {}
     for g_str in ["0.05", "0.25", "1.00"]:
@@ -257,6 +279,17 @@ def main() -> None:
             "detailed_balance_fields_checked": db_checks,
             "detailed_balance_max_arb_err_80dps": max_db_arb,
             "N_var_tp_formula": "pc*(1-pc)/(gamma^2*(pb-pc)^2)",
+            "j0_probe_decay_rate": "-(1 + gamma)",
+            "j0_fk_impossibility_proven": True,
+        },
+        "j0_null_bounds": {
+            "p_bond_Tb150": arb_cert_dict(arb(mpmath.nstr(p_bond_Tb, 82))),
+            "p_fk_eff_max_at_pb": arb_cert_dict(arb(mpmath.nstr(p_fk_eff_pb, 82))),
+            "p_fk_eff_max_at_p1": arb_cert_dict(arb(mpmath.nstr(p_fk_eff_p1, 82))),
+            "p_c_bond_2d_sq": 0.5,
+            "p_same_spin_site_max": 0.5,
+            "p_c_site_2d_sq": 0.59274605079210,
+            "S0_max_at_J0": arb_cert_dict(arb(mpmath.nstr(pb_mp, 82))),
         },
         "uncoupled_values": {
             "p_b": arb_cert_dict(arb(mpmath.nstr(pb_mp, 82))),

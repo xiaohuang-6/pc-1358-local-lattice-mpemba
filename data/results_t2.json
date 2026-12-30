@@ -179,6 +179,31 @@
       4.0
     ]
   },
+  "j0_null_bounds": {
+    "S0_max_at_J0": {
+      "arb_radius": 3.91214378e-83,
+      "str_80dps_prefix": "0.84286986458277757219",
+      "value": 0.8428698645827776
+    },
+    "p_bond_Tb150": {
+      "arb_radius": 1.338364976e-83,
+      "str_80dps_prefix": "0.73640286188427322992",
+      "value": 0.7364028618842733
+    },
+    "p_c_bond_2d_sq": 0.5,
+    "p_c_site_2d_sq": 0.5927460507921,
+    "p_fk_eff_max_at_p1": {
+      "arb_radius": 4.426899539e-83,
+      "str_80dps_prefix": "0.36820143094213661496",
+      "value": 0.36820143094213664
+    },
+    "p_fk_eff_max_at_pb": {
+      "arb_radius": 1.54426728e-83,
+      "str_80dps_prefix": "0.26158119847820508103",
+      "value": 0.2615811984782051
+    },
+    "p_same_spin_site_max": 0.5
+  },
   "model": {
     "D": 10,
     "E": 7,
@@ -208,6 +233,8 @@
     ],
     "detailed_balance_max_arb_err_80dps": 2.698802673e-79,
     "exact_blume_capel_mapping": true,
+    "j0_fk_impossibility_proven": true,
+    "j0_probe_decay_rate": "-(1 + gamma)",
     "p0_expr": "(1 + w^2)/(1 + w)^2",
     "p0_unique_min_at_w1": true
   },
